@@ -7,7 +7,7 @@ from modbus_connection.encode import encode_float32
 from modbus_connection.model import Component, boolean, float32, integer, string, uint32
 
 from .enums import Phase
-from .model import NAN, HoldCheck, SetpointHold, validate_max_current
+from .model import NAN, FieldValue, HoldCheck, SetpointHold, validate_max_current
 
 
 class SmartChargingNetwork(Component):
@@ -33,6 +33,27 @@ class SmartChargingNetwork(Component):
     def __init__(self, unit: ModbusUnit) -> None:
         super().__init__(unit)
         self._holds: dict[Phase, SetpointHold] = {}
+
+    def as_dict(self) -> dict[str, FieldValue]:
+        """Every value read on the last poll, by field name."""
+        return {
+            "name": self.name,
+            "socket_count": self.socket_count,
+            "consumption_l1": self.consumption_l1,
+            "consumption_l2": self.consumption_l2,
+            "consumption_l3": self.consumption_l3,
+            "actual_max_current_l1": self.actual_max_current_l1,
+            "actual_max_current_l2": self.actual_max_current_l2,
+            "actual_max_current_l3": self.actual_max_current_l3,
+            "max_current_l1": self.max_current_l1,
+            "max_current_l2": self.max_current_l2,
+            "max_current_l3": self.max_current_l3,
+            "valid_time_l1": self.valid_time_l1,
+            "valid_time_l2": self.valid_time_l2,
+            "valid_time_l3": self.valid_time_l3,
+            "safe_current": self.safe_current,
+            "max_current_enabled": self.max_current_enabled,
+        }
 
     def held_max_current(self, phase: Phase) -> float | None:
         """The phase's max current kept in force, or ``None``."""

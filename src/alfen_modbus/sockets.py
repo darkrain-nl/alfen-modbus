@@ -18,7 +18,7 @@ from modbus_connection.model import (
 )
 
 from .enums import ChargingPhases, MeterState, MeterType, Mode3State
-from .model import NAN, HoldCheck, SetpointHold, validate_max_current
+from .model import NAN, FieldValue, HoldCheck, SetpointHold, validate_max_current
 
 
 class SocketMeter(Component):
@@ -72,6 +72,58 @@ class SocketMeter(Component):
     reactive_energy_l3 = float64(418, unit="varh")
     reactive_energy_sum = float64(422, unit="varh")
 
+    def as_dict(self) -> dict[str, FieldValue]:
+        """Every value read on the last poll, by field name."""
+        return {
+            "state": self.state,
+            "reading_age": self.reading_age,
+            "meter_type": self.meter_type,
+            "voltage_l1_n": self.voltage_l1_n,
+            "voltage_l2_n": self.voltage_l2_n,
+            "voltage_l3_n": self.voltage_l3_n,
+            "voltage_l1_l2": self.voltage_l1_l2,
+            "voltage_l2_l3": self.voltage_l2_l3,
+            "voltage_l3_l1": self.voltage_l3_l1,
+            "current_n": self.current_n,
+            "current_l1": self.current_l1,
+            "current_l2": self.current_l2,
+            "current_l3": self.current_l3,
+            "current_sum": self.current_sum,
+            "power_factor_l1": self.power_factor_l1,
+            "power_factor_l2": self.power_factor_l2,
+            "power_factor_l3": self.power_factor_l3,
+            "power_factor_sum": self.power_factor_sum,
+            "frequency": self.frequency,
+            "real_power_l1": self.real_power_l1,
+            "real_power_l2": self.real_power_l2,
+            "real_power_l3": self.real_power_l3,
+            "real_power_sum": self.real_power_sum,
+            "apparent_power_l1": self.apparent_power_l1,
+            "apparent_power_l2": self.apparent_power_l2,
+            "apparent_power_l3": self.apparent_power_l3,
+            "apparent_power_sum": self.apparent_power_sum,
+            "reactive_power_l1": self.reactive_power_l1,
+            "reactive_power_l2": self.reactive_power_l2,
+            "reactive_power_l3": self.reactive_power_l3,
+            "reactive_power_sum": self.reactive_power_sum,
+            "real_energy_delivered_l1": self.real_energy_delivered_l1,
+            "real_energy_delivered_l2": self.real_energy_delivered_l2,
+            "real_energy_delivered_l3": self.real_energy_delivered_l3,
+            "real_energy_delivered_sum": self.real_energy_delivered_sum,
+            "real_energy_consumed_l1": self.real_energy_consumed_l1,
+            "real_energy_consumed_l2": self.real_energy_consumed_l2,
+            "real_energy_consumed_l3": self.real_energy_consumed_l3,
+            "real_energy_consumed_sum": self.real_energy_consumed_sum,
+            "apparent_energy_l1": self.apparent_energy_l1,
+            "apparent_energy_l2": self.apparent_energy_l2,
+            "apparent_energy_l3": self.apparent_energy_l3,
+            "apparent_energy_sum": self.apparent_energy_sum,
+            "reactive_energy_l1": self.reactive_energy_l1,
+            "reactive_energy_l2": self.reactive_energy_l2,
+            "reactive_energy_l3": self.reactive_energy_l3,
+            "reactive_energy_sum": self.reactive_energy_sum,
+        }
+
 
 class SocketStatus(Component):
     """Charging state and setpoints of one socket."""
@@ -88,6 +140,19 @@ class SocketStatus(Component):
     def __init__(self, unit: ModbusUnit) -> None:
         super().__init__(unit)
         self._hold: SetpointHold | None = None
+
+    def as_dict(self) -> dict[str, FieldValue]:
+        """Every value read on the last poll, by field name."""
+        return {
+            "operative": self.operative,
+            "mode_3_state_code": self.mode_3_state_code,
+            "actual_max_current": self.actual_max_current,
+            "max_current_valid_time": self.max_current_valid_time,
+            "max_current": self.max_current,
+            "safe_current": self.safe_current,
+            "setpoint_accounted_for": self.setpoint_accounted_for,
+            "charging_phases": self.charging_phases,
+        }
 
     @property
     def mode_3_state(self) -> Mode3State | None:
