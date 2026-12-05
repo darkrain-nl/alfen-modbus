@@ -1,4 +1,4 @@
-"""Shared setpoint rules for Alfen charging stations."""
+"""Shared types and setpoint rules for Alfen charging stations."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from time import monotonic
 __all__ = [
     "MIN_CHARGING_CURRENT",
     "NAN",
+    "FieldValue",
     "HoldCheck",
     "SetpointHold",
     "validate_max_current",
@@ -19,6 +20,9 @@ NAN = 0xFFFF
 
 MIN_CHARGING_CURRENT = 6.0
 """The lowest current IEC 61851 lets a vehicle charge at, in amperes."""
+
+type FieldValue = str | int | float | None
+"""A decoded register value; enums and flags subclass int or str."""
 
 # A float32 read back differs from the written float in its last digits.
 READBACK_TOLERANCE = 0.01

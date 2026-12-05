@@ -119,6 +119,23 @@ fills depends on the meter. An Eve Single on firmware 7.4.6 fills only
 `power_factor_sum`, `real_power_sum` and `real_energy_delivered_sum`. Older ABB
 meters are reported to fill them all.
 
+### All values at once
+
+Every component (`StationIdentity`, `StationClock`, `StationStatus`,
+`SocketMeter`, `SocketStatus` and `SmartChargingNetwork`) has an `as_dict()`
+that returns each value from its last poll by field name, in register order:
+
+```python
+charger.socket_1.status.as_dict()
+# {"operative": True, "mode_3_state_code": "C2", ..., "charging_phases": <ChargingPhases.THREE: 3>}
+```
+
+Values are typed `FieldValue` (`str | int | float | None`): enums and flags
+are `int` or `str` subclasses, so `json.dumps` takes the dict as is, which
+suits a diagnostics dump. A value not read yet, or read as NaN, is `None`.
+Derived properties such as `mode_3_state` and `local_time`, and held
+setpoints, are left out.
+
 ### Writes
 
 | Method | Effect |
