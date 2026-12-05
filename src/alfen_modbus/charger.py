@@ -14,7 +14,7 @@ from modbus_connection import (
     ModbusTimeoutError,
     ModbusUnit,
 )
-from modbus_connection.model import Component, ComponentGroup, read_optional
+from modbus_connection.model import Component, ComponentGroup, Raw, read_optional
 
 from .model import HoldCheck
 from .scn import SmartChargingNetwork
@@ -120,6 +120,28 @@ class AlfenCharger:
             )
             if component is not None
         )
+
+    async def async_read_raw(self, *, redact_serial: bool = False) -> dict[str, Raw]:
+        """Every register the station serves, undecoded, keyed per unit."""
+        await self.async_setup()
+        raw: dict[str, Raw] = {}
+        for unit, component in (
+            (STATION_UNIT, self.identity),
+            (STATION_UNIT, self.clock),
+            (STATION_UNIT, self.status),
+            (STATION_UNIT, self.scn),
+            *((socket.number, socket) for socket in self.sockets),
+        ):
+            if component is None:
+                continue
+            unit_raw = raw.setdefault(str(unit), {})
+            for space, values in (await component.async_read_raw(notify=False)).items():
+                unit_raw.setdefault(space, {}).update(values)
+        if redact_serial:
+            serial = StationIdentity.serial_number
+            for address in range(serial.address, serial.address + serial.count):
+                raw[str(STATION_UNIT)]["holding"].pop(address)
+        return raw
 
     async def async_update(self, components: Iterable[Pollable]) -> PollReport:
         """Poll each sub-system, resend due setpoints, report the outcome."""
