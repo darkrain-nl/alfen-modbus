@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from modbus_connection import (
+    IllegalDataValueError,
     ModbusConnectionError,
     ModbusError,
     ModbusTimeoutError,
@@ -76,7 +77,11 @@ class AlfenCharger:
         await self.status.async_update()
         if self.status.socket_count == 2:
             self.socket_2 = Socket(self._for_unit(2), 2)
-        self.scn = await read_optional(SmartChargingNetwork(self._station))
+        try:
+            self.scn = await read_optional(SmartChargingNetwork(self._station))
+        except IllegalDataValueError:
+            # Firmware 7.4 refuses an unlicensed SCN with this code.
+            self.scn = None
         _LOGGER.debug(
             "%s is a %s on firmware %s, with %s socket(s); SCN %s",
             self.identity.serial_number,
