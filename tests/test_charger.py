@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from modbus_connection import IllegalDataAddressError
+from modbus_connection import IllegalDataAddressError, IllegalDataValueError
 from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 
 from alfen_modbus import (
@@ -96,13 +96,15 @@ async def test_single_socket(
     assert charger.socket_1 in report.updated
 
 
+@pytest.mark.parametrize("error", [IllegalDataAddressError(), IllegalDataValueError()])
 async def test_scn_refused(
     connection: MockModbusConnection,
     station: MockModbusUnit,
     caplog: pytest.LogCaptureFixture,
+    error: Exception,
 ) -> None:
     caplog.set_level(logging.DEBUG, "alfen_modbus")
-    station.fail_read(1400, IllegalDataAddressError())
+    station.fail_read(1400, error)
     charger = AlfenCharger(connection.for_unit)
     report = await poll_all(charger)
     assert charger.scn is None
