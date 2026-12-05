@@ -136,6 +136,24 @@ suits a diagnostics dump. A value not read yet, or read as NaN, is `None`.
 Derived properties such as `mode_3_state` and `local_time`, and held
 setpoints, are left out.
 
+### Raw registers
+
+`async_read_raw()` reads every component the station has once more and
+returns the registers undecoded, keyed per Modbus unit, then per address
+space and address:
+
+```python
+await charger.async_read_raw(redact_serial=True)
+# {"200": {"holding": {100: 16716, ...}}, "1": {"holding": {300: 3, ...}}}
+```
+
+It suits a diagnostics dump: it shows what the station sent, NaN included,
+and `json.dumps` of it loads straight back into a test through
+`MockModbusUnit.load_raw()`, one unit at a time. Listeners do not fire.
+`redact_serial=True` drops the serial number's registers (157 to 167) and
+nothing else. The SCN is read only when `charger.scn` is not `None`. A
+failed read raises the same `ModbusError` subclasses as a poll.
+
 ### Writes
 
 | Method | Effect |
@@ -228,8 +246,8 @@ uv run script/query.py 192.168.1.60 --hold 10 --seconds 180
 A station that answers nothing at all may still have Active Load Balancing off,
 or a changed setting not yet applied by a restart (see
 [Station setup](#station-setup)). Components that failed are listed after
-the values, with their error. `--raw` adds every register it read as
-JSON, which is the most helpful thing to include in an issue about a wrong
+the values, with their error. `--raw` adds the output of
+`async_read_raw()` as JSON (see [Raw registers](#raw-registers)), which is the most helpful thing to include in an issue about a wrong
 value. `--registers UNIT:ADDR[:COUNT]` reads any range, up to 125 registers,
 and still runs when setup fails.
 

@@ -183,15 +183,7 @@ async def _probe(connection: ModbusConnection) -> None:
 async def _query(charger: AlfenCharger, raw: bool) -> None:
     """Read every component once and print it."""
     report = await charger.async_update(charger.components)
-    # Per component: both sockets serve the same addresses.
-    dump = (
-        {
-            title: await component.async_read_raw(notify=False)
-            for title, component in _components(charger)
-        }
-        if raw
-        else None
-    )
+    dump = await charger.async_read_raw() if raw else None
     for title, component in _components(charger):
         print()
         print_component(component, title=title)
