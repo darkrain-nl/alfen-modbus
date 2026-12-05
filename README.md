@@ -10,9 +10,10 @@ and read sub-systems as attributes. It was written to back a Home Assistant
 integration but works from any asyncio code. Fully typed (`mypy --strict`, ships
 `py.typed`) and tested to 100% branch coverage.
 
-> [!WARNING]
-> Alpha. The register map comes from Alfen's documentation and has not yet been
-> checked against a live station. See [Open questions](#open-questions).
+> [!NOTE]
+> Checked on one live station: an Eve Single (NG910) on firmware 7.4.6, with
+> no Smart Charging Network license. The Eve Double's second socket and a
+> licensed SCN block have not met real hardware yet.
 
 ## Supported stations
 
@@ -21,25 +22,31 @@ Single Pro-line. Station-wide registers sit on unit 200 (`STATION_UNIT`), each
 socket's on unit 1 or 2. `async_setup()` reads the identity and settles what the
 station has: the socket count from its status block, and whether it serves the
 Smart Charging Network (SCN) block. A single-socket station never sees a socket 2
-read, and a station refusing the SCN block never sees it polled.
+read, and a station refusing the SCN block never sees it polled. A station
+without the SCN license refuses it, so `charger.scn` stays `None`.
 
-**Own an Alfen station?** The register map has not met real hardware yet, so
-the most useful thing you can do is
+**Own an Eve Double, or a station in a Smart Charging Network?** Those parts
+of the register map are unchecked, so the most useful thing you can do is
 [open an issue](https://github.com/darkrain-nl/alfen-modbus/issues) with the
 output of `uv run script/query.py <address> --raw` (see [Checking a real
-station](#checking-a-real-station)). It only reads, and its raw dump is enough
-to settle the [open questions](#open-questions).
+station](#checking-a-real-station)). It only reads, and its raw dump shows
+whether the map holds.
 
 ## Station setup
 
 The station only answers once Modbus is switched on in the ACE Service Installer:
 
-- **Active Load Balancing** must be licensed and enabled, with *Energy Management
-  System* as its data source, for the station to accept a max current.
-- **Allow reading** turns on reads; **Allow writing maximum currents** turns on
-  the setpoints. Both are off by default.
-- **Validity time** (default 60 s) is how long a written max current holds before
-  the station falls back to its safe current. Rewrite the setpoint more often.
+- **Active Load Balancing** must be licensed and enabled, with **Modbus TCP/IP**
+  as its protocol. Without it the station serves no Modbus at all.
+- **Data Source** must be **Energy Management System** for writes. Under a
+  meter data source, such as *Meter + EMS Monitoring*, the station still serves
+  reads but refuses every write with an illegal function error.
+- **ValidityTime** on the TCP/IP EMS page (default 60 s) is how long a written
+  max current holds before the station falls back to its safe current.
+- The station applies changed settings after a restart.
+
+Firmware 7.4.6 has no separate switches for reading or writing. With no
+setpoint written, the station charges at its safe current.
 
 The station accepts two Modbus TCP clients at once, on port 502 (`MODBUS_PORT`).
 
@@ -106,10 +113,11 @@ over a unit on `STATION_UNIT` alone.
 
 ### Missing values
 
-A value the station reports as NaN decodes to `None`. Stations with a Reallin
-meter (built from 2021) leave four sums NaN: `current_sum`,
-`apparent_power_sum`, `reactive_power_sum` and `real_energy_consumed_sum`.
-Older ABB meters fill them all.
+A value the station reports as NaN decodes to `None`. Which values the meter
+fills depends on the meter. An Eve Single on firmware 7.4.6 fills only
+`current_l1` to `current_l3`, `voltage_l1_n` to `voltage_l3_n`, `frequency`,
+`power_factor_sum`, `real_power_sum` and `real_energy_delivered_sum`. Older ABB
+meters are reported to fill them all.
 
 ### Writes
 
@@ -121,9 +129,11 @@ Older ABB meters fill them all.
 
 Each max current must be 0 (pause) or at least `MIN_CHARGING_CURRENT` (6 A, the
 IEC 61851 floor); anything in between raises `ValueError` before writing. The
-library sets no upper bound: the station caps a setpoint at its installation
-limit. Don't use `status.active_max_current` or `SocketStatus.actual_max_current`
-as a UI ceiling either. Both follow the setpoint, so the slider would ratchet down.
+library sets no upper bound: the station caps the applied current at its
+installation limit, while `max_current` reads back the value as written. Don't
+use `SocketStatus.actual_max_current` as a UI ceiling: it follows the setpoint,
+so the slider would ratchet down. `status.active_max_current` changes with the
+station's settings and Alfen does not document it, so it is no ceiling either.
 
 ### Holding a setpoint
 
@@ -190,7 +200,7 @@ unless given `--hold`.
 uv run script/query.py 192.168.1.60
 # every register read as well, undecoded, for an issue report
 uv run script/query.py 192.168.1.60 --raw
-# settle the open questions; needs no working register map
+# check addressing and word order; needs no working register map
 uv run script/query.py 192.168.1.60 --probe
 # any range, undecoded: unit 200, registers 1100 to 1105
 uv run script/query.py 192.168.1.60 --registers 200:1100:6
@@ -198,18 +208,20 @@ uv run script/query.py 192.168.1.60 --registers 200:1100:6
 uv run script/query.py 192.168.1.60 --hold 10 --seconds 180
 ```
 
-A station that answers nothing at all may still have **Allow reading** off
-(see [Station setup](#station-setup)). Components that failed are listed after
+A station that answers nothing at all may still have Active Load Balancing off,
+or a changed setting not yet applied by a restart (see
+[Station setup](#station-setup)). Components that failed are listed after
 the values, with their error. `--raw` adds every register it read as
 JSON, which is the most helpful thing to include in an issue about a wrong
 value. `--registers UNIT:ADDR[:COUNT]` reads any range, up to 125 registers,
 and still runs when setup fails.
 
-`--hold AMPS` needs **Allow writing maximum currents**. It holds the max current
-on `--socket` (1 by default) for `--seconds`, polling every `--interval`
-(10 s), then releases it and keeps polling until the station falls back to its
-safe current. Each line shows the setpoint, the time it has left, the applied
-current and whether the station accounted for it; `renewed` marks a resend.
+`--hold AMPS` needs **Energy Management System** as the data source. It holds
+the max current on `--socket` (1 by default) for `--seconds`, polling every
+`--interval` (10 s), then releases it and keeps polling until the station falls
+back to its safe current. Each line shows the setpoint, the time it has left,
+the applied current and whether the station accounted for it; `renewed` marks a
+resend.
 
 ## Debug logging
 
@@ -227,32 +239,32 @@ nothing, so a quiet log at 10 s polls is normal.
 `query.py --debug` prints this log along with tmodbus's, which shows every raw
 Modbus frame sent and received.
 
-## Open questions
+## Addressing and word order
 
-The guide and a working third-party integration disagree on two points, and the
-library follows the integration until a live station settles it:
+Alfen's guide and the station disagree on two points, and the library follows
+the station (firmware 7.4.6):
 
 - **Addressing.** The guide says to subtract 1 from each register number; the
-  library reads them as listed (300 is address 300).
+  station serves them as listed (300 is address 300).
 - **Word order.** The guide says 32-bit values send the low word first; the
-  library reads the high word first.
+  station sends the high word first.
 
-`query.py --probe` settles both in one run, without the library's map having
-to work: it reads known strings and numbers both one register lower and as
-listed, and decodes each number in both word orders. Addressing comes first,
-from the strings: under the wrong guess a string loses its first two
-characters or starts with a junk word. A float whose low word is zero, such as
-16.0, can read right under both guesses, so only the strings decide it. Under
-the right addressing, one word order gives plausible numbers and the other
-absurd ones.
+If another firmware reads wrong, `query.py --probe` checks both in one run,
+without the library's map having to work: it reads known strings and numbers
+both one register lower and as listed, and decodes each number in both word
+orders. Addressing comes first, from the strings: under the wrong guess a string
+loses its first two characters or starts with a junk word. A float whose low
+word is zero, such as 16.0, can read right under both guesses, so only the
+strings decide it. Under the right addressing, one word order gives plausible
+numbers and the other absurd ones.
 
 ## Register map source
 
 Alfen *Modbus for ACE, Configuration Guide*, version 1.0 (May 2025), for ACE
 Service Installer 3.4.10-130 and firmware 4.10. The guide gives no data types for
 the station status block (1100 to 1105); those were settled from observed station
-behaviour. Alfen's copyright forbids redistributing the guide, so it is not in
-this repository.
+behaviour and checked on firmware 7.4.6. Alfen's copyright forbids
+redistributing the guide, so it is not in this repository.
 
 ## Development
 
